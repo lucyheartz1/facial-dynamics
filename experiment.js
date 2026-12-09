@@ -14,7 +14,7 @@ async function obtainId(el){
  participant=await new Promise(resolve=>{el.querySelector('form').onsubmit=e=>{e.preventDefault();const id=new FormData(e.target).get('sona').trim();if(validId(id))resolve(id);};});
 }
 async function save(data,el){
- const row={...data,session_id:session,participant_id:participant,experiment_version:'online126-v10.7',browser_user_agent:navigator.userAgent,pilot:CONFIG.pilot,diagnostic:diagnostic,refresh_hz:hz,sequence:++seq,recorded_at:new Date().toISOString()};
+ const row={...data,session_id:session,participant_id:participant,experiment_version:'online126-v10.8',browser_user_agent:navigator.userAgent,pilot:CONFIG.pilot,diagnostic:diagnostic,refresh_hz:hz,sequence:++seq,recorded_at:new Date().toISOString()};
  if(!CONFIG.pipeExperimentId)throw Error('Data storage not configured');
  if(!pipeSession){if(!validId(participant))throw Error('Valid SONA ID required');filename=(CONFIG.pilot?'PILOT_':'')+participant+'_'+session+'.json';pipeSession=DataPipe.createSession({experiment_id:CONFIG.pipeExperimentId,filename});}
  records.push(row);
@@ -69,11 +69,14 @@ async function checkDisplay(el,phase,block=0){
       const markReady=()=>{interrupted=true;};
       document.addEventListener('visibilitychange',markReady);
       document.addEventListener('fullscreenchange',markReady);
-      const readyResponse=space(el,'<div style="position:fixed;inset:0;background:#808080;color:white;z-index:99"><div style="position:absolute;bottom:calc(50% + 48px);left:5%;right:5%;text-align:center"><h2>Ready to '+(phase==='during_block'?'resume':'begin')+'?</h2><p>The refresh rate check is complete.</p><p>Please focus your eyes on the center of the screen.</p></div><canvas id="ready-fixation" aria-hidden="true" style="pointer-events:none"></canvas><p style="position:absolute;top:calc(50% + 48px);left:5%;right:5%;text-align:center;margin:0">Press the SPACEBAR when you are ready to continue.</p></div>');
+      const readyResponse=space(el,'<div style="position:fixed;inset:0;background:#808080;color:white;z-index:99"><div style="position:absolute;bottom:calc(50% + 48px);left:5%;right:5%;text-align:center"><h2>Ready to '+(phase==='during_block'?'resume':'begin')+'?</h2><p>The refresh rate check is complete.</p><p>Please focus your eyes on the center of the screen.</p></div><canvas id="ready-fixation" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;pointer-events:none"></canvas><p style="position:absolute;top:calc(50% + 48px);left:5%;right:5%;text-align:center;margin:0">Press the SPACEBAR when you are ready to continue.</p></div>');
       const fixation=el.querySelector('#ready-fixation'), d=devicePixelRatio||1;
+      document.body.appendChild(fixation);
+      Object.assign(fixation.style,{position:"fixed",inset:"0",width:"100vw",height:"100vh",zIndex:"9999",margin:"0",padding:"0",border:"0"});
       fixation.width=Math.round(innerWidth*d);fixation.height=Math.round(innerHeight*d);
       const ctx=fixation.getContext('2d');ctx.font=(40*d)+'px Arial';ctx.fillStyle='white';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('+',fixation.width/2,fixation.height/2);
       await readyResponse;
+      fixation.remove();
       document.removeEventListener('visibilitychange',markReady);
       document.removeEventListener('fullscreenchange',markReady);
       if(interrupted||document.hidden||!document.fullscreenElement||performance.now()-readyAt>30000){await click(el,'<p>We need to recheck your display before continuing. Please keep this window active.</p>','Recheck display');continue;}
