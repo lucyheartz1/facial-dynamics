@@ -14,7 +14,7 @@ async function obtainId(el){
  participant=await new Promise(resolve=>{el.querySelector('form').onsubmit=e=>{e.preventDefault();const id=new FormData(e.target).get('sona').trim();if(validId(id))resolve(id);};});
 }
 async function save(data,el){
- const row={...data,session_id:session,participant_id:participant,experiment_version:'online126-v10.5',browser_user_agent:navigator.userAgent,pilot:CONFIG.pilot,diagnostic:diagnostic,refresh_hz:hz,sequence:++seq,recorded_at:new Date().toISOString()};
+ const row={...data,session_id:session,participant_id:participant,experiment_version:'online126-v10.6',browser_user_agent:navigator.userAgent,pilot:CONFIG.pilot,diagnostic:diagnostic,refresh_hz:hz,sequence:++seq,recorded_at:new Date().toISOString()};
  if(!CONFIG.pipeExperimentId)throw Error('Data storage not configured');
  if(!pipeSession){if(!validId(participant))throw Error('Valid SONA ID required');filename=(CONFIG.pilot?'PILOT_':'')+participant+'_'+session+'.json';pipeSession=DataPipe.createSession({experiment_id:CONFIG.pipeExperimentId,filename});}
  records.push(row);
@@ -63,7 +63,18 @@ async function checkDisplay(el,phase,block=0){
     await save({task:'refresh_check',phase,block,attempt,passed:pass,intervals_ms:dt,nominal_hz:nominalHz,long_frame_threshold_ms:longThreshold,visibility_issue:bad,long_frames:longFrames},el);
     const report='<p>Measured refresh rate: <strong>'+hz.toFixed(4)+' Hz</strong></p><p>Required range: 59.97–60.03 or 119.94–120.06 Hz</p><p>Long frame intervals ('+longThreshold+' ms or longer): '+longFrames+'</p>'+(bad?'<p>Window visibility or fullscreen changed during measurement.</p>':'')+(longFrames>0?'<p>Long frame intervals were detected.</p>':'')+(!rateOK?'<p>Measured rate is outside the required range.</p>':'');
     if(bad){await click(el,'<p>The window changed during measurement. Return to fullscreen and keep this tab active. The measurement will restart.</p>','Restart check');continue;}
-    if(pass){if(phase==='initial')await click(el,'<h2>Display check passed</h2>'+report);return;}
+    if(pass){
+      if(phase==='initial'){await click(el,'<h2>Display check passed</h2>'+report);return;}
+      const readyAt=performance.now(); let interrupted=false;
+      const markReady=()=>{interrupted=true;};
+      document.addEventListener('visibilitychange',markReady);
+      document.addEventListener('fullscreenchange',markReady);
+      await space(el,'<h2>Ready to '+(phase==='during_block'?'resume':'begin')+'?</h2><p>The refresh rate check is complete.</p><p>Please focus your eyes on the center of the screen.</p><p style="font-size:32px">+</p><p>Press the SPACEBAR when you are ready to continue.</p>');
+      document.removeEventListener('visibilitychange',markReady);
+      document.removeEventListener('fullscreenchange',markReady);
+      if(interrupted||document.hidden||!document.fullscreenElement||performance.now()-readyAt>30000){await click(el,'<p>We need to recheck your display before continuing. Please keep this window active.</p>','Recheck display');continue;}
+      return;
+    }
     const allowBypass=CONFIG.pilot===true&&CONFIG.allowPilotRefreshBypass===true;
     el.innerHTML='<h2>Display check did not pass</h2>'+report+'<p>An unsuccessful first attempt does not necessarily mean your device is incompatible. Please wait a few seconds and select Retry to repeat the check. You may need several attempts.</p>'+'<button id="retry">Retry</button><button id="exit">Exit</button>'+(allowBypass?'<p>TEST MODE ONLY — data are labeled as pilot data.</p><button id="bypass">Continue in pilot mode</button>':'');
     const action=await new Promise(r=>{el.querySelector('#retry').onclick=()=>r('retry');el.querySelector('#exit').onclick=()=>r('exit');if(allowBypass)el.querySelector('#bypass').onclick=()=>r('bypass');});
